@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>誰是臥底 Online — 多人遠端手機連線版</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    :root { color-scheme: dark; }
+    body {
+      font-family: 'Noto Sans TC', 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 15% 10%, #1e1b4b 0%, #0f172a 48%, #090d16 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: rgba(30, 41, 59, 0.65);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+    }
+    .glass-strong {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+  </style>
+</head>
+<body class="text-slate-100 antialiased">
+  <header class="sticky top-0 z-30 glass-strong border-b border-slate-700/50">
+    <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-rose-500 flex items-center justify-center shadow-lg">
+          <span class="text-lg">📡</span>
+        </div>
+        <div>
+          <div class="font-extrabold text-base leading-tight text-white">誰是臥底 Online</div>
+          <div id="conn-status" class="text-[11px] text-emerald-400 leading-tight">● 即時連線中</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="app-root" class="max-w-3xl mx-auto px-4 py-5 pb-20"></main>
+  <div id="toast-container" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 pointer-events-none w-[90vw] max-w-sm"></div>
+
+  <script>
+    const socket = io();
+    const CATEGORIES = ['全部隨機', '美食飲料', '生活日常', '動物自然', '影視趣味'];
+    const ui = {
+      name: '',
+      joinCode: new URLSearchParams(window.location.search).get('room') || '',
+      wordHidden: false,
+      clueDraft: '',
+      roomState: null,
+      countdownInterval: null
+    };
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    function roleName(r) {
+      return r === 'civilian' ? '平民' : r === 'undercover' ? '臥底' : r === 'whiteboard' ? '白板' : '';
+    }
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const map = {
+        info: 'bg-slate-800/95 border-slate-600 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-100',
+        warn: 'bg-amber-950/95 border-amber-500/60 text-amber-100',
+        error: 'bg-rose-950/95 border-rose-500/60 text-rose-100'
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border text-sm font-medium shadow-xl text-center ${map[type] || map.info}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => el.remove(), 2500);
+    }
+    function copyText(txt, okMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast(okMsg, 'success')).catch(() => showToast('請手動複製：' + txt, 'info'));
+      } else {
+        showToast('請手動複製：' + txt, 'info');
+      }
+    }
+
+    function syncCountdownUI() {
+      if (ui.countdownInterval) { clearInterval(ui.countdownInterval); ui.countdownInterval = null; }
+      const rs = ui.roomState;
+      if (!rs || !rs.game || rs.game.phase !== 'speaking' || !rs.game.turnDeadline) return;
+      const update = () => {
+        const badge = document.getElementById('turn-timer-badge');
+        if (!badge || !ui.roomState || !ui.roomState.game || !ui.roomState.game.turnDeadline) return;
+        const left = Math.max(0, Math.ceil((ui.roomState.game.turnDeadline - Date.now()) / 1000));
+        badge.textContent = `⏱️ ${left}s`;
+        badge.className = `px-2.5 py-1 rounded-lg text-xs font-mono font-extrabold ${left <= 10 ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40' : 'bg-amber-500/20 text-amber-300 border border-amber-400/30'}`;
+      };
+      update();
+      ui.countdownInterval = setInterval(update, 500);
+    }
+
+    socket.on('connect', () => {
+      const s = document.getElementById('conn-status');
+      if (s) { s.textContent = '● 已連線至伺服器'; s.className = 'text-[11px] text-emerald-400 leading-tight'; }
+    });
+    socket.on('disconnect', () => {
+      const s = document.getElementById('conn-status');
+      if (s) { s.textContent = '○ 連線中斷，重新連線中...'; s.className = 'text-[11px] text-rose-400 leading-tight'; }
+    });
+    socket.on('room:error', msg => showToast(msg, 'error'));
+    socket.on('room:state', data => {
+      const prevPhase = ui.roomState && ui.roomState.game ? ui.roomState.game.phase : null;
+      ui.roomState = data;
+      if (data.game && data.game.phase === 'gameover' && prevPhase !== 'gameover' && typeof confetti === 'function') {
+        confetti({ particleCount: 70, spread: 65, origin: { y: 0.65 } });
+      }
+      render();
+      syncCountdownUI();
+    });
+
+    function renderToggle(id, title, desc, checked, disabled) {
+      return `
+        <div class="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-900/70 border border-slate-700/70">
+          <div>
+            <div class="text-xs font-bold text-white">${title}</div>
+            <div class="text-[11px] text-slate-400">${desc}</div>
+          </div>
+          <button id="${id}" ${disabled ? 'disabled' : ''} type="button" role="switch" aria-checked="${checked}"
+            class="relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors disabled:opacity-40 ${checked ? 'bg-amber-500' : 'bg-slate-700'}">
+            <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${checked ? 'translate-x-5' : 'translate-x-0'}"></span>
+          </button>
+        </div>
+      `;
+    }
+
+    function render() {
+      const root = document.getElementById('app-root');
+      if (!ui.roomState) {
+        root.innerHTML = `
+          <div class="max-w-md mx-auto space-y-5 pt-4">
+            <div class="glass rounded-3xl p-6 text-center border border-slate-700/60">
+              <h1 class="text-2xl font-black text-white mb-2">誰是臥底 <span class="text-amber-400">遠端連線版</span></h1>
+              <p class="text-xs text-slate-400">開房分享房號給朋友，各自用手機連進來玩！</p>
+            </div>
+            <div class="glass rounded-2xl p-5 space-y-4 border border-slate-700/60">
+              <input id="inp-name" type="text" maxlength="12" value="${escapeHtml(ui.name)}" placeholder="輸入你的暱稱"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+              <button id="btn-create" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white font-extrabold text-sm">
+                建立新房間
+              </button>
+              <div class="flex gap-2">
+                <input id="inp-code" type="text" maxlength="6" value="${escapeHtml(ui.joinCode)}" placeholder="輸入 4 碼房號"
+                  class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white uppercase font-mono tracking-widest" />
+                <button id="btn-join" class="px-5 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-sm">加入</button>
+              </div>
+            </div>
+          </div>
+        `;
+      } else {
+        const rs = ui.roomState;
+        const me = rs.players.find(p => p.id === rs.meId) || rs.players[0];
+        const isHost = rs.meId === rs.hostId;
+        const g = rs.game;
+        const cfg = rs.config;
+
+        if (!g) {
+          root.innerHTML = `
+            <div class="space-y-4">
+              <div class="glass rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div class="text-xs text-slate-400">房間代碼</div>
+                  <div class="flex items-center gap-2 mt-1">
+                    <span class="font-mono text-2xl font-black text-amber-400 tracking-widest">${rs.code}</span>
+                    <button id="btn-copy-code" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold">複製房號</button>
+                    <button id="btn-copy-link" class="px-2.5 py-1 rounded-lg bg-indigo-500/20 text-indigo-300 text-xs font-bold">複製連結</button>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  ${cfg.enableScoring && isHost && rs.players.some(p => p.score > 0) ? `<button id="btn-reset-scores" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-slate-300">歸零積分</button>` : ''}
+                  <span class="text-xs text-slate-400">${rs.players.length} / 12 人</span>
+                </div>
+              </div>
+
+              <div class="glass rounded-2xl p-5 grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                ${rs.players.map(p => `
+                  <div class="px-3 py-2.5 rounded-xl bg-slate-900/75 border border-slate-800 text-xs font-bold text-white flex items-center justify-between gap-2">
+                    <span class="truncate">${p.avatar} ${escapeHtml(p.name)} ${p.id === rs.hostId ? '👑' : ''}</span>
+                    ${cfg.enableScoring ? `<span class="text-amber-300 shrink-0">${p.score || 0}分</span>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="glass rounded-2xl p-5 space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="p-3 rounded-xl bg-slate-900/70">
+                    <div class="text-xs text-slate-400 mb-2">臥底人數（下限 0）</div>
+                    <div class="flex items-center justify-between">
+                      <button id="und-dec" ${!isHost ? 'disabled' : ''} class="w-8 h-8 rounded-lg bg-slate-800 font-bold disabled:opacity-40">-</button>
+                      <span class="text-lg font-extrabold text-rose-400">${cfg.undercoverCount}</span>
+                      <button id="und-inc" ${!isHost ? 'disabled' : ''} class="w-8 h-8 rounded-lg bg-slate-800 font-bold disabled:opacity-40">+</button>
+                    </div>
+                  </div>
+                  <div class="p-3 rounded-xl bg-slate-900/70">
+                    <div class="text-xs text-slate-400 mb-2">白板人數（下限 0）</div>
+                    <div class="flex items-center justify-between">
+                      <button id="wb-dec" ${!isHost ? 'disabled' : ''} class="w-8 h-8 rounded-lg bg-slate-800 font-bold disabled:opacity-40">-</button>
+                      <span class="text-lg font-extrabold text-sky-400">${cfg.whiteboardCount}</span>
+                      <button id="wb-inc" ${!isHost ? 'disabled' : ''} class="w-8 h-8 rounded-lg bg-slate-800 font-bold disabled:opacity-40">+</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="space-y-2.5">
+                  ${renderToggle('tog-scoring', '🏆 計分模式', '平民勝 +2 分、臥底/白板勝 +3 分', cfg.enableScoring, !isHost)}
+                  ${renderToggle('tog-und-first', '🕵️ 允許臥底第一個發言', '關閉時系統避免讓臥底排首位', cfg.allowUndercoverFirst, !isHost)}
+                  <div class="p-3 rounded-xl bg-slate-900/70 border border-slate-700/70 space-y-2">
+                    <div class="flex items-center justify-between gap-3">
+                      <div>
+                        <div class="text-xs font-bold text-white">⏱️ 發言時間限制</div>
+                        <div class="text-[11px] text-slate-400">超時自動跳過發言</div>
+                      </div>
+                      <button id="tog-timer" ${!isHost ? 'disabled' : ''} type="button" role="switch" aria-checked="${cfg.enableTimer}"
+                        class="relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors disabled:opacity-40 ${cfg.enableTimer ? 'bg-amber-500' : 'bg-slate-700'}">
+                        <span class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${cfg.enableTimer ? 'translate-x-5' : 'translate-x-0'}"></span>
+                      </button>
+                    </div>
+                    ${cfg.enableTimer ? `
+                      <div class="flex items-center gap-2 pt-1">
+                        ${[30, 45, 60].map(sec => `
+                          <button data-timer-sec="${sec}" ${!isHost ? 'disabled' : ''} class="px-3 py-1 rounded-lg text-xs font-bold border ${cfg.timerSeconds === sec ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-800 text-slate-300 border-slate-700'}">${sec}秒</button>
+                        `).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                  ${CATEGORIES.map(c => `
+                    <button data-cat="${c}" ${!isHost ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg text-xs font-bold border ${cfg.category === c ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-900 text-slate-300 border-slate-700'}">${c}</button>
+                  `).join('')}
+                </div>
+                ${isHost ? `<button id="btn-start" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white font-extrabold text-sm">開始遊戲！</button>`
+                         : `<div class="text-center text-xs text-slate-400">等待房主開始遊戲...</div>`}
+              </div>
+            </div>
+          `;
+        } else if (g.phase === 'gameover') {
+          const sorted = cfg.enableScoring ? [...rs.players].sort((a, b) => (b.score || 0) - (a.score || 0)) : rs.players;
+          root.innerHTML = `
+            <div class="glass-strong rounded-3xl p-6 text-center space-y-5">
+              <div class="text-xs text-slate-400">第 ${rs.matchCount} 局結算</div>
+              <h2 class="text-2xl font-black text-amber-300">${g.winner === 'civilian' ? '🛡️ 平民獲勝！' : g.winner === 'undercover' ? '🕵️ 臥底獲勝！' : '📄 白板獲勝！'}</h2>
+              <p class="text-sm text-slate-300">${escapeHtml(g.winReason)}</p>
+              <div class="grid grid-cols-2 gap-3 max-w-sm mx-auto">
+                <div class="p-3 rounded-xl bg-emerald-950/60 border border-emerald-500/40"><div class="text-xs text-emerald-300">平民詞</div><div class="text-lg font-black">${escapeHtml(g.civWord)}</div></div>
+                <div class="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40"><div class="text-xs text-rose-300">臥底詞</div><div class="text-lg font-black">${escapeHtml(g.undWord)}</div></div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left">
+                ${sorted.map((p, idx) => {
+                  const gain = (g.scoreGains && g.scoreGains[p.id]) || 0;
+                  return `<div class="px-3 py-2 rounded-xl bg-slate-900 flex justify-between text-xs">
+                    <span>${cfg.enableScoring ? `#${idx + 1} ` : ''}${p.avatar} ${escapeHtml(p.name)}</span>
+                    <span class="font-bold text-amber-300">${cfg.enableScoring ? `${p.score || 0}分${gain ? ` (+${gain})` : ''} · ` : ''}${roleName(p.role)}</span>
+                  </div>`;
+                }).join('')}
+              </div>
+              ${isHost ? `
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                  <button id="btn-continue" class="flex-1 py-3.5 rounded-xl bg-gradient-to-r from-amber-500 to-rose-500 text-white font-extrabold text-sm">🔄 繼續玩下一局</button>
+                  <button id="btn-lobby" class="px-5 py-3.5 rounded-xl bg-slate-800 text-slate-200 font-bold text-sm">回大廳改設定</button>
+                </div>
+              ` : `<div class="text-xs text-slate-400">等待房主繼續下一局...</div>`}
+            </div>
+          `;
+        } else {
+          const aliveOrder = g.speakingOrder.filter(id => rs.players.find(p => p.id === id && p.alive));
+          const currId = g.phase === 'speaking' ? aliveOrder[g.turnIdx] : null;
+          const isMyTurn = currId === rs.meId;
+          const aliveCount = rs.players.filter(p => p.alive).length;
+
+          root.innerHTML = `
+            <div class="space-y-4">
+              <div class="glass-strong rounded-2xl p-4 border border-amber-400/40 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs text-slate-400">你的秘密詞語（第 ${g.round} 回合）</div>
+                  <div class="text-lg font-black text-amber-300">${ui.wordHidden ? '••••••' : (me.role === 'whiteboard' ? '📄 你是白板' : `「${escapeHtml(me.word)}」`)}</div>
+                </div>
+                <div class="flex items-center gap-2">
+                  ${cfg.enableTimer && g.phase === 'speaking' ? `<span id="turn-timer-badge" class="px-2.5 py-1 rounded-lg text-xs font-mono font-extrabold bg-amber-500/20 text-amber-300">⏱️</span>` : ''}
+                  <button id="btn-hide" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs font-bold">${ui.wordHidden ? '顯示' : '遮蔽'}</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                ${rs.players.map(p => {
+                  const canVote = g.phase === 'voting' && me.alive && !g.myVote && p.alive && p.id !== rs.meId;
+                  return `
+                    <div ${canVote ? `data-vote="${p.id}"` : ''} class="p-3 rounded-2xl border ${
+                      !p.alive ? 'bg-slate-900/40 border-slate-800 opacity-50' :
+                      g.myVote === p.id ? 'bg-rose-500/20 border-rose-400' :
+                      currId === p.id ? 'glass border-amber-400' :
+                      canVote ? 'glass border-slate-700 hover:border-rose-400 cursor-pointer' : 'glass border-slate-700/60'
+                    }">
+                      <div class="text-xs font-bold text-white truncate">${p.avatar} ${escapeHtml(p.name)}</div>
+                      <div class="text-[11px] text-slate-400 mt-0.5">${!p.alive ? `出局（${roleName(p.role)}）` : currId === p.id ? '發言中...' : g.phase === 'voting' ? (g.votedIds.includes(p.id) ? '✓ 已投票' : '投票中') : (cfg.enableScoring ? `🏆 ${p.score || 0}分` : '存活')}</div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+              ${g.phase === 'speaking' ? (isMyTurn ? `
+                <div class="glass-strong rounded-2xl p-4 flex gap-2">
+                  <input id="inp-clue" type="text" maxlength="45" value="${escapeHtml(ui.clueDraft)}" placeholder="輪到你發言！輸入描述..."
+                    class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+                  <button id="btn-clue" class="px-5 py-2 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-sm">送出</button>
+                </div>
+              ` : `<div class="glass-strong rounded-2xl p-4 text-center text-xs text-slate-300">等待對方發言中...</div>`) : ''}
+
+              ${g.phase === 'voting' ? `<div class="glass-strong rounded-2xl p-4 text-center text-xs text-rose-300 font-bold">🗳️ 投票進度：${g.votedIds.length} / ${aliveCount}（點擊上方卡片投票）</div>` : ''}
+
+              ${g.phase === 'wb-guess' ? (g.pendingWbPlayerId === rs.meId ? `
+                <div class="glass-strong rounded-2xl p-4 flex gap-2">
+                  <input id="inp-wb" type="text" maxlength="20" placeholder="你是白板！輸入猜測的平民詞..."
+                    class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white" />
+                  <button id="btn-wb" class="px-5 py-2 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-sm">猜詞</button>
+                </div>
+              ` : `<div class="glass-strong rounded-2xl p-4 text-center text-xs text-sky-300">白板正在猜詞中...</div>`) : ''}
+
+              ${g.phase === 'vote-result' && g.lastVoteSummary ? `
+                <div class="glass-strong rounded-2xl p-4 space-y-3">
+                  <div class="text-sm font-extrabold">${g.lastVoteSummary.tie ? '⚖️ 平票無人出局' : `🚨 ${(rs.players.find(p => p.id === g.lastVoteSummary.eliminatedId) || {}).name || ''} 出局！`}</div>
+                  ${isHost ? `<button id="btn-next" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-sm">進入下一回合</button>` : `<div class="text-xs text-slate-400">等待房主進入下一回合...</div>`}
+                </div>
+              ` : ''}
+
+              <div class="glass rounded-2xl p-4 space-y-1.5">
+                <div class="text-xs font-bold text-slate-400 mb-2">發言紀錄</div>
+                ${[...g.clues].reverse().map(c => {
+                  const p = rs.players.find(x => x.id === c.playerId) || { avatar: '👤', name: '玩家' };
+                  return `<div class="text-xs bg-slate-900/60 px-3 py-2 rounded-lg"><span class="text-amber-300 font-bold">R${c.round} ${p.avatar} ${escapeHtml(p.name)}:</span> ${escapeHtml(c.text)}</div>`;
+                }).join('') || '<div class="text-xs text-slate-500">尚無發言</div>'}
+              </div>
+            </div>
+          `;
+        }
+      }
+      bindEvents();
+    }
+
+    function bindEvents() {
+      const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
+      on('inp-name', 'input', e => { ui.name = e.target.value; });
+      on('inp-code', 'input', e => { ui.joinCode = e.target.value.toUpperCase(); });
+      on('btn-create', 'click', () => socket.emit('room:create', { name: ui.name || '房主' }));
+      on('btn-join', 'click', () => socket.emit('room:join', { code: ui.joinCode, name: ui.name || '玩家' }));
+
+      on('btn-copy-code', 'click', () => copyText(ui.roomState.code, '已複製房號！'));
+      on('btn-copy-link', 'click', () => copyText(`${window.location.origin}/?room=${ui.roomState.code}`, '已複製邀請連結！'));
+      on('btn-reset-scores', 'click', () => socket.emit('room:resetScores'));
+
+      on('und-dec', 'click', () => socket.emit('room:updateConfig', { undercoverCount: Math.max(0, ui.roomState.config.undercoverCount - 1) }));
+      on('und-inc', 'click', () => socket.emit('room:updateConfig', { undercoverCount: ui.roomState.config.undercoverCount + 1 }));
+      on('wb-dec', 'click', () => socket.emit('room:updateConfig', { whiteboardCount: Math.max(0, ui.roomState.config.whiteboardCount - 1) }));
+      on('wb-inc', 'click', () => socket.emit('room:updateConfig', { whiteboardCount: ui.roomState.config.whiteboardCount + 1 }));
+
+      on('tog-scoring', 'click', () => socket.emit('room:updateConfig', { enableScoring: !ui.roomState.config.enableScoring }));
+      on('tog-und-first', 'click', () => socket.emit('room:updateConfig', { allowUndercoverFirst: !ui.roomState.config.allowUndercoverFirst }));
+      on('tog-timer', 'click', () => socket.emit('room:updateConfig', { enableTimer: !ui.roomState.config.enableTimer }));
+      document.querySelectorAll('[data-timer-sec]').forEach(btn => {
+        btn.addEventListener('click', () => socket.emit('room:updateConfig', { timerSeconds: Number(btn.getAttribute('data-timer-sec')) }));
+      });
+
+      document.querySelectorAll('[data-cat]').forEach(btn => {
+        btn.addEventListener('click', () => socket.emit('room:updateConfig', { category: btn.getAttribute('data-cat') }));
+      });
+      on('btn-start', 'click', () => socket.emit('game:start'));
+      on('btn-continue', 'click', () => socket.emit('game:start'));
+      on('btn-hide', 'click', () => { ui.wordHidden = !ui.wordHidden; render(); });
+
+      const inpClue = document.getElementById('inp-clue');
+      if (inpClue) {
+        inpClue.addEventListener('input', e => { ui.clueDraft = e.target.value; });
+        inpClue.addEventListener('keydown', e => { if (e.key === 'Enter') { socket.emit('game:submitClue', { text: inpClue.value }); ui.clueDraft = ''; } });
+      }
+      on('btn-clue', 'click', () => { const el = document.getElementById('inp-clue'); if (el) { socket.emit('game:submitClue', { text: el.value }); ui.clueDraft = ''; } });
+
+      document.querySelectorAll('[data-vote]').forEach(card => {
+        card.addEventListener('click', () => socket.emit('game:vote', { targetId: card.getAttribute('data-vote') }));
+      });
+      on('btn-wb', 'click', () => { const el = document.getElementById('inp-wb'); if (el) socket.emit('game:wbGuess', { guess: el.value }); });
+      on('btn-next', 'click', () => socket.emit('game:nextRound'));
+      on('btn-lobby', 'click', () => socket.emit('game:backToLobby'));
+    }
+
+    render();
+  </script>
+</body>
+</html>
