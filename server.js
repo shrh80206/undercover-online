@@ -13,6 +13,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
 const WORD_BANK = [
+  // 美食飲料 (10)
   { cat: '美食飲料', a: '珍珠奶茶', b: '鮮奶茶' },
   { cat: '美食飲料', a: '臭豆腐', b: '鹹酥雞' },
   { cat: '美食飲料', a: '滷肉飯', b: '雞肉飯' },
@@ -23,6 +24,7 @@ const WORD_BANK = [
   { cat: '美食飲料', a: '披薩', b: '漢堡' },
   { cat: '美食飲料', a: '咖啡', b: '紅茶' },
   { cat: '美食飲料', a: '蘋果', b: '水梨' },
+  // 生活日常 (10)
   { cat: '生活日常', a: '雨傘', b: '雨衣' },
   { cat: '生活日常', a: '眼鏡', b: '隱形眼鏡' },
   { cat: '生活日常', a: '枕頭', b: '棉被' },
@@ -33,20 +35,72 @@ const WORD_BANK = [
   { cat: '生活日常', a: '電影院', b: 'KTV' },
   { cat: '生活日常', a: '背包', b: '行李箱' },
   { cat: '生活日常', a: '鬧鐘', b: '手錶' },
+  // 動物自然 (8)
   { cat: '動物自然', a: '貓咪', b: '狗狗' },
   { cat: '動物自然', a: '企鵝', b: '北極熊' },
   { cat: '動物自然', a: '蝴蝶', b: '蜜蜂' },
   { cat: '動物自然', a: '太陽', b: '月亮' },
   { cat: '動物自然', a: '海邊', b: '泳池' },
   { cat: '動物自然', a: '櫻花', b: '楓葉' },
-  { cat: '影視趣味', a: '籃球', b: '排球' },
-  { cat: '影視趣味', a: '吉他', b: '烏克麗麗' },
-  { cat: '影視趣味', a: '孫悟空', b: '豬八戒' },
-  { cat: '影視趣味', a: '口罩', b: '圍巾' }
+  { cat: '動物自然', a: '恐龍', b: '鱷魚' },
+  { cat: '動物自然', a: '獅子', b: '老虎' },
+  // 動漫遊戲 (10)
+  { cat: '動漫遊戲', a: '寶可夢', b: '數碼寶貝' },
+  { cat: '動漫遊戲', a: '瑪利歐', b: '音速小子' },
+  { cat: '動漫遊戲', a: '鬼滅之刃', b: '咒術迴戰' },
+  { cat: '動漫遊戲', a: '航海王', b: '火影忍者' },
+  { cat: '動漫遊戲', a: '英雄聯盟', b: '傳說對決' },
+  { cat: '動漫遊戲', a: '麥塊', b: '羅布樂思' },
+  { cat: '動漫遊戲', a: '柯南', b: '金田一' },
+  { cat: '動漫遊戲', a: '哆啦A夢', b: '蠟筆小新' },
+  { cat: '動漫遊戲', a: '進擊的巨人', b: '東京喰種' },
+  { cat: '動漫遊戲', a: '薩爾達', b: '原神' },
+  // 職場校園 (8)
+  { cat: '職場校園', a: '薪水小偷', b: '慣老闆' },
+  { cat: '職場校園', a: '翹課', b: '請假' },
+  { cat: '職場校園', a: '期中考', b: '期末考' },
+  { cat: '職場校園', a: '實習生', b: '工讀生' },
+  { cat: '職場校園', a: '報告', b: '論文' },
+  { cat: '職場校園', a: '老師', b: '教授' },
+  { cat: '職場校園', a: '加班', b: '熬夜' },
+  { cat: '職場校園', a: '履歷', b: '自傳' },
+  // 感情社交 (8)
+  { cat: '感情社交', a: '暈船', b: '戀愛腦' },
+  { cat: '感情社交', a: '工具人', b: '備胎' },
+  { cat: '感情社交', a: '已讀不回', b: '不讀不回' },
+  { cat: '感情社交', a: '曖昧', b: '暗戀' },
+  { cat: '感情社交', a: '前任', b: '初戀' },
+  { cat: '感情社交', a: '渣男', b: '海王' },
+  { cat: '感情社交', a: '情勒', b: 'PUA' },
+  { cat: '感情社交', a: '網戀', b: '相親' },
+  // 爆笑雷霆 (10)
+  { cat: '爆笑雷霆', a: '禿頭', b: '光頭' },
+  { cat: '爆笑雷霆', a: '放屁', b: '打嗝' },
+  { cat: '爆笑雷霆', a: '便秘', b: '拉肚子' },
+  { cat: '爆笑雷霆', a: '社死', b: '出糗' },
+  { cat: '爆笑雷霆', a: '挖鼻孔', b: '剔牙' },
+  { cat: '爆笑雷霆', a: '狐臭', b: '腳臭' },
+  { cat: '爆笑雷霆', a: '鬼壓床', b: '作惡夢' },
+  { cat: '爆笑雷霆', a: '發酒瘋', b: '斷片' },
+  { cat: '爆笑雷霆', a: '月光族', b: '啃老族' },
+  { cat: '爆笑雷霆', a: '智商稅', b: '割韭菜' },
+  // 影視娛樂 (8)
+  { cat: '影視娛樂', a: '籃球', b: '排球' },
+  { cat: '影視娛樂', a: '吉他', b: '烏克麗麗' },
+  { cat: '影視娛樂', a: '孫悟空', b: '豬八戒' },
+  { cat: '影視娛樂', a: '哈利波特', b: '魔戒' },
+  { cat: '影視娛樂', a: '口罩', b: '圍巾' },
+  { cat: '影視娛樂', a: '演唱會', b: '音樂祭' },
+  { cat: '影視娛樂', a: '魔術師', b: '小丑' },
+  { cat: '影視娛樂', a: '恐怖片', b: '懸疑片' }
 ];
 
 const AVATARS = ['🦊', '🐱', '🐶', '🐼', '🦁', '🐸', '🦉', '🐰', '🐻', '🐙', '🦄', '🐯'];
 const rooms = new Map();
+
+function roleName(r) {
+  return r === 'civilian' ? '平民' : r === 'undercover' ? '臥底' : '白板';
+}
 
 function shuffle(arr) {
   const a = [...arr];
@@ -164,6 +218,7 @@ function finishGame(room, winner, reason) {
   const g = room.game;
   g.winner = winner;
   g.winReason = reason;
+  g.answerChallenge = null;
   g.scoreGains = {};
   if (room.config.enableScoring) {
     const pts = winner === 'civilian' ? 2 : 3;
@@ -210,6 +265,12 @@ function serializeForPlayer(room, viewerId) {
       myVote: g.votes[viewerId] || null,
       lastVoteSummary: g.lastVoteSummary,
       pendingWbPlayerId: g.pendingWbPlayerId,
+      answerChallenge: g.answerChallenge ? {
+        challengerId: g.answerChallenge.challengerId,
+        answer: g.answerChallenge.answer,
+        votedIds: Object.keys(g.answerChallenge.votes),
+        myDecision: g.answerChallenge.votes[viewerId] || null
+      } : null,
       winner: g.winner,
       winReason: g.winReason,
       scoreGains: g.scoreGains || {},
@@ -269,6 +330,7 @@ function startMatch(room, requesterSocket) {
     votes: {},
     lastVoteSummary: null,
     pendingWbPlayerId: null,
+    answerChallenge: null,
     winner: null,
     winReason: '',
     scoreGains: {}
@@ -398,6 +460,66 @@ io.on('connection', socket => {
       clearRoomTimer(room);
     } else {
       scheduleTurnTimeout(room);
+    }
+    broadcastRoom(room);
+  });
+
+  socket.on('game:undercoverAnswer', ({ answer }) => {
+    const room = rooms.get(currentRoomCode);
+    if (!room || !room.game) return;
+    const g = room.game;
+    if (g.phase !== 'speaking' && g.phase !== 'voting') return;
+    const challenger = room.players.find(p => p.id === socket.id && p.alive);
+    if (!challenger) return;
+    const clean = String(answer || '').trim().slice(0, 24);
+    if (!clean) {
+      socket.emit('room:error', '請輸入你要搶答的平民詞！');
+      return;
+    }
+    clearRoomTimer(room);
+    g.answerChallenge = { challengerId: socket.id, answer: clean, votes: {} };
+    g.phase = 'answer-review';
+    broadcastRoom(room);
+  });
+
+  socket.on('game:reviewAnswer', ({ decision }) => {
+    const room = rooms.get(currentRoomCode);
+    if (!room || !room.game || room.game.phase !== 'answer-review' || !room.game.answerChallenge) return;
+    const g = room.game;
+    const ch = g.answerChallenge;
+    if (socket.id === ch.challengerId) return;
+    const voter = room.players.find(p => p.id === socket.id && p.alive);
+    if (!voter) return;
+    if (decision !== 'approve' && decision !== 'reject') return;
+
+    ch.votes[socket.id] = decision;
+    const eligible = room.players.filter(p => p.alive && p.id !== ch.challengerId);
+    if (Object.keys(ch.votes).length >= eligible.length) {
+      const approveCount = Object.values(ch.votes).filter(v => v === 'approve').length;
+      const rejectCount = Object.values(ch.votes).filter(v => v === 'reject').length;
+      const passed = approveCount > rejectCount;
+      const challenger = room.players.find(p => p.id === ch.challengerId);
+
+      if (passed && (challenger.role === 'undercover' || challenger.role === 'whiteboard')) {
+        const label = challenger.role === 'undercover' ? '臥底' : '白板';
+        finishGame(room, challenger.role, `${label} ${challenger.name} 搶答「${ch.answer}」獲眾人表決通過（${approveCount} 通過 / ${rejectCount} 不通過），直接獲勝！`);
+      } else {
+        challenger.alive = false;
+        g.lastVoteSummary = {
+          isAnswerReview: true,
+          passed: false,
+          headline: passed
+            ? `😅 烏龍自曝！${challenger.avatar} ${challenger.name} 其實是平民，搶答「${ch.answer}」後直接出局！`
+            : `❌ ${challenger.avatar} ${challenger.name} 搶答「${ch.answer}」未獲通過（${approveCount} 通過 / ${rejectCount} 不通過），直接出局（身分：${roleName(challenger.role)}）！`,
+          reviewVotes: { ...ch.votes },
+          approveCount,
+          rejectCount
+        };
+        g.answerChallenge = null;
+        const win = checkWinCondition(room.players);
+        if (win) finishGame(room, win.winner, win.reason);
+        else g.phase = 'vote-result';
+      }
     }
     broadcastRoom(room);
   });
