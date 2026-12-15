@@ -51,7 +51,7 @@
 
   <script>
     const socket = io();
-    const CATEGORIES = ['全部隨機', '美食飲料', '生活日常', '動物自然', '動漫遊戲', '職場校園', '感情社交', '爆笑雷霆', '影視娛樂'];
+    const CATEGORIES = ['全部隨機', '美食飲料', '生活日常', '動物自然', '動漫遊戲', '職場校園', '感情社交', '爆笑雷霆', '影視娛樂', '運動旅遊', '科技奇幻'];
     const ui = {
       name: '',
       joinCode: new URLSearchParams(window.location.search).get('room') || '',
@@ -150,7 +150,7 @@
           <div class="max-w-md mx-auto space-y-5 pt-4">
             <div class="glass rounded-3xl p-6 text-center border border-slate-700/60">
               <h1 class="text-2xl font-black text-white mb-2">誰是臥底 <span class="text-amber-400">遠端連線版</span></h1>
-              <p class="text-xs text-slate-400">8 大主題 72 組題庫・開房分享房號給朋友一起玩！</p>
+              <p class="text-xs text-slate-400">10 大主題 300 組題庫・開房分享房號給朋友一起玩！</p>
             </div>
             <div class="glass rounded-2xl p-5 space-y-4 border border-slate-700/60">
               <input id="inp-name" type="text" maxlength="12" value="${escapeHtml(ui.name)}" placeholder="輸入你的暱稱"
@@ -245,7 +245,7 @@
                 </div>
 
                 <div>
-                  <div class="text-xs text-slate-400 mb-2">選擇題庫種類（8 大類 72 題）</div>
+                  <div class="text-xs text-slate-400 mb-2">選擇題庫種類（10 大類 300 題）</div>
                   <div class="flex flex-wrap gap-1.5">
                     ${CATEGORIES.map(c => `
                       <button data-cat="${c}" ${!isHost ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg text-xs font-bold border ${cfg.category === c ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-900 text-slate-300 border-slate-700'}">${c}</button>
